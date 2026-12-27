@@ -14,11 +14,14 @@ No es un banco ni una financiera: hay un solo usuario (el administrador), no exi
 
 Deja abierta la ventana negra mientras uses la aplicación.
 
-## Usarla en Android
+## Aplicación para Android (8 o posterior)
 
-1. La PC debe estar encendida, con la aplicación abierta y en el mismo Wi-Fi.
-2. En Chrome del celular abre la dirección que aparece en **Configuración → Usar en el celular**.
-3. Menú **⋮ → Agregar a la pantalla principal**.
+1. La PC debe estar encendida, con la aplicación abierta y en el mismo Wi-Fi que el celular.
+2. En Chrome del celular abre la dirección que aparece en **Configuración → Aplicación para Android**, por ejemplo `http://192.168.1.5:8420/finanzas.apk`. Descarga el archivo y ábrelo.
+3. Android avisará que no viene de Play Store. Permite a Chrome **instalar aplicaciones desconocidas** y confirma. Después puedes quitar ese permiso.
+4. Abre **Finanzas familiares** y toca **Buscar mi PC**. Comprueba que la dirección sea la misma que muestra la PC y escribe tu contraseña.
+
+La aplicación no guarda datos financieros en el celular: los muestra desde la PC. Si la dirección de la PC cambia, vuelve a tocar **Buscar mi PC**. Si una versión nueva no se deja instalar encima, desinstala la anterior; no se pierde nada.
 
 La conexión dentro del Wi-Fi no va cifrada (`http`): úsala solo en tu red de casa, no en redes públicas, y no abras el puerto 8420 en el módem hacia internet.
 
@@ -49,3 +52,4 @@ Sin dependencias; requiere Node 22.13 o posterior. `npm start` la inicia y `npm 
 - `server/db.js`: tablas y protecciones de inmutabilidad.
 - `server/consultas.js`: saldos, reportes y catálogos.
 - `server/app.js`: acceso y rutas. `public/`: interfaz.
+- `android/`: aplicación para Android. Con el SDK de Android y Gradle: `cd android && gradle testReleaseUnitTest lintRelease assembleRelease`; copia después `app/build/outputs/apk/release/app-release.apk` a `public/finanzas.apk`.

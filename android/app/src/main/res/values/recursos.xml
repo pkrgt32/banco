@@ -1,0 +1,10 @@
+<resources>
+    <color name="barra">#17323A</color>
+    <style name="Tema" parent="@android:style/Theme.DeviceDefault.Light">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:statusBarColor">@color/barra</item>
+        <item name="android:navigationBarColor">@color/barra</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

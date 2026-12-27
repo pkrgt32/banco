@@ -9,7 +9,7 @@ import { crearConsultas } from './consultas.js';
 import { respaldar } from './respaldo.js';
 
 const PUBLICO = path.join(import.meta.dirname, '..', 'public');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.apk': 'application/vnd.android.package-archive', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const ARCHIVOS = new Set(fs.readdirSync(PUBLICO));
 const DURACION = 30 * 24 * 3600 * 1000;
 const huella = (t) => createHash('sha256').update(t).digest('hex');
@@ -72,7 +72,7 @@ export function crearServidor(db, { carpetaDatos }) {
   async function api(req, res, url) {
     const ruta = `${req.method} ${url.pathname.slice(4)}`;
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw new ErrorUsuario('Origen no permitido.', 'origen', 403);
-    if (ruta === 'GET /estado') return json(res, { configurado: configurado(), sesion: conSesion(req), local: esLocal(req) });
+    if (ruta === 'GET /estado') return json(res, { app: 'finanzas-familiares', configurado: configurado(), sesion: conSesion(req), local: esLocal(req) });
     if (ruta === 'POST /configurar') {
       const x = await cuerpo(req);
       if (configurado()) throw new ErrorUsuario('La aplicación ya tiene dueño.', 'configurado', 403);

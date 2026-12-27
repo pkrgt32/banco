@@ -8,6 +8,7 @@ const TIPO_MOV = {
   interes: 'Interés', uso_credito: 'Uso de crédito', cargo_credito: 'Cargo del banco', pago_credito: 'Pago de crédito', reverso: 'Corrección',
 };
 let D; // datos actuales
+const EN_ANDROID = navigator.userAgent.includes('FinanzasAndroid');
 let filtros = {}, periodo = null;
 
 // ---------- Ayudas ----------
@@ -303,14 +304,15 @@ const MENU = [
   }],
   ['reportes', 'Reportes', async () => {
     periodo ??= mesActual();
-    return [titulo('Reportes', null, boton('Imprimir o guardar PDF', () => print()), h('a', { class: 'b', href: `/api/movimientos.csv?${new URLSearchParams(periodo)}`, download: true }, 'Descargar para Excel')), selectorPeriodo(),
+    return [titulo('Reportes', null, EN_ANDROID ? null : boton('Imprimir o guardar PDF', () => print()), h('a', { class: 'b', href: `/api/movimientos.csv?${new URLSearchParams(periodo)}`, download: true }, 'Descargar para Excel')), selectorPeriodo(),
       resultados(await api(`/reporte?${new URLSearchParams(periodo)}`)), plana(`Situación al ${fecha(isoLocal())}`, tablaEstado()),
       h('p', { class: 'suave' }, '«Entre los dos» no suma lo que se deben uno al otro, para no contarlo dos veces.')];
   }],
   ['config', 'Configuración', () => [titulo('Configuración'),
     h('section', { class: 'hoja' }, cab('General', boton('Editar', () => formulario({ titulo: 'General', campos: [{ k: 'nombre_yo', label: 'Tu nombre', valor: D.config.nombre_yo, max: 30 }, { k: 'nombre_mama', label: 'Nombre de mamá', valor: D.config.nombre_mama, max: 30 }, { k: 'moneda', label: 'Moneda', valor: D.config.moneda, max: 3, ayuda: 'MXN, USD, COP… Solo cambia el símbolo; no convierte cantidades.' }], enviar: async (x) => { await api('/config', x); await actualizar(); } }), 'mini')),
       h('dl', { class: 'datos' }, dato('Administrador', D.config.nombre_yo), dato('Segunda propietaria', D.config.nombre_mama), dato('Moneda', D.config.moneda))),
-    h('section', { class: 'hoja' }, h('h2', {}, 'Usar en el celular'), h('p', {}, 'Con el celular en el mismo Wi-Fi, abre esta dirección en Chrome y elige «Agregar a la pantalla principal»:'), D.direcciones.map((x) => h('p', { class: 'medio' }, x))),
+    EN_ANDROID ? null : h('section', { class: 'hoja' }, h('h2', {}, 'Aplicación para Android'), h('p', {}, 'Con el celular en el mismo Wi-Fi, abre esta dirección en Chrome para descargar e instalar la aplicación:'), D.direcciones.map((x) => h('p', { class: 'medio' }, `${x}/finanzas.apk`)),
+      h('p', { class: 'suave' }, `Al abrirla toca «Buscar mi PC». Esta PC es ${D.direcciones.map((x) => x.replace('http://', '')).join(' o ')}.`)),
     h('section', { class: 'hoja' }, h('h2', {}, 'Respaldo'), h('p', {}, 'Cada día se guarda una copia en la PC, dentro de datos/respaldos. Descarga otra de vez en cuando y guárdala en una memoria USB, por si la PC se daña.'), h('div', { class: 'acciones' }, h('a', { class: 'b p', href: '/api/respaldo', download: true }, 'Descargar respaldo'))),
     plana('Simulador de pagos', D.simulaciones.length ? h('ul', { class: 'lista' }, D.simulaciones.map((s) => h('li', { class: 'fila' }, h('span', {}, s.folio, h('small', {}, `${TIPO_MOV[s.tipo]} · ${fecha(s.fecha)} · ${s.estado === 'aprobado' ? 'Aprobado' : 'Rechazado'}`)), num(s.monto)))) : vacio('Aquí aparecerán los pagos electrónicos simulados. No mueven dinero real.')),
     h('section', { class: 'hoja' }, h('h2', {}, 'Acceso'), h('div', { class: 'acciones' },

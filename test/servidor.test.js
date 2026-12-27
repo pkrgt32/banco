@@ -25,6 +25,13 @@ const conHost = (host) => new Promise((ok) => {
   r.end('{"clave":"intruso-123"}');
 });
 
+test('la PC se identifica y entrega la aplicación de Android', async () => {
+  assert.match(await (await pedir('/api/estado')).text(), /"app":"finanzas-familiares"/); // lo busca Buscador.java
+  const r = await pedir('/finanzas.apk');
+  assert.equal(r.headers.get('content-type'), 'application/vnd.android.package-archive');
+  assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 2).toString(), 'PK');
+});
+
 test('acceso, origen, respaldo y archivos', async () => {
   assert.equal((await pedir('/api/datos')).status, 401);
   assert.equal(await conHost('malicioso.example'), 403);
