@@ -1,0 +1,13 @@
+{
+  "name": "finanzas-familiares",
+  "version": "1.0.0",
+  "description": "Administración financiera privada: mi contabilidad y la de mi mamá",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "restablecer-clave": "node --disable-warning=ExperimentalWarning server/restablecer.js"
+  }
+}

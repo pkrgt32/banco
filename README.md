@@ -1,1 +1,51 @@
-# banco
+# Finanzas familiares
+
+Aplicación **privada** para llevar dos contabilidades separadas, la del administrador y la de su mamá, con una caja central compartida, préstamos familiares, créditos y deudas.
+
+No es un banco ni una financiera: hay un solo usuario (el administrador), no existe registro público y los familiares son únicamente contactos.
+
+## Abrirla en Windows
+
+1. Instala **Node.js**, versión LTS (gratis), desde https://nodejs.org
+2. Descarga este proyecto (en GitHub: **Code → Download ZIP**) y extráelo en una carpeta fija, por ejemplo `Documentos\Finanzas`.
+3. Haz doble clic en **Iniciar.bat**. Si Windows pregunta por el acceso a la red, permite solo **redes privadas**.
+4. Se abre `http://localhost:8420`. Escribe tu nombre y crea tu contraseña.
+5. Para tener un icono propio: en Chrome o Edge, menú **⋮ → Instalar aplicación**.
+
+Deja abierta la ventana negra mientras uses la aplicación.
+
+## Usarla en Android
+
+1. La PC debe estar encendida, con la aplicación abierta y en el mismo Wi-Fi.
+2. En Chrome del celular abre la dirección que aparece en **Configuración → Usar en el celular**.
+3. Menú **⋮ → Agregar a la pantalla principal**.
+
+La conexión dentro del Wi-Fi no va cifrada (`http`): úsala solo en tu red de casa, no en redes públicas, y no abras el puerto 8420 en el módem hacia internet.
+
+## Reglas importantes
+
+- Cada peso tiene propietario. Los saldos se calculan desde un libro de partida doble que debe cuadrar por separado para cada uno.
+- Lo que saca dinero de mamá, la endeuda o corrige un movimiento suyo pide anotar **cómo autorizó**. Si aún no autoriza, queda pendiente y no cambia saldos. Como hay un solo usuario, es un registro que hace el administrador, no una firma de ella.
+- Lo confirmado no se edita ni se borra. Se corrige con un movimiento inverso.
+- En los créditos, la deuda con el banco es solo del titular. Si debe reembolsar la otra persona, se crea además una deuda interna; en los totales de ambos no se suma, para no duplicarla.
+- Los intereses no se cargan solos: la aplicación sugiere la cantidad y tú la confirmas.
+- Los pagos electrónicos son un **simulador**: cambian los saldos de la aplicación, pero no mueven dinero real.
+
+## Tus datos
+
+Todo está en `datos/finanzas.db`. Se guarda una copia diaria en `datos/respaldos` (las últimas 30).
+
+**Restaurar una copia:** cierra la aplicación; mueve `finanzas.db`, y también `finanzas.db-wal` y `finanzas.db-shm` si existen, a otra carpeta; copia el respaldo dentro de `datos` y nómbralo `finanzas.db`.
+
+**Actualizar la aplicación:** reemplaza los archivos del programa y conserva la carpeta `datos`.
+
+**Contraseña olvidada:** en la carpeta del proyecto ejecuta `npm run restablecer-clave`.
+
+## Para desarrollar
+
+Sin dependencias; requiere Node 22.13 o posterior. `npm start` la inicia y `npm test` ejecuta las pruebas.
+
+- `server/libro.js`: reglas contables. Toda operación pasa por `asentar`.
+- `server/db.js`: tablas y protecciones de inmutabilidad.
+- `server/consultas.js`: saldos, reportes y catálogos.
+- `server/app.js`: acceso y rutas. `public/`: interfaz.
