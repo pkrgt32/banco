@@ -6,13 +6,14 @@ No es un banco ni una financiera: hay un solo usuario (el administrador), no exi
 
 ## Abrirla en Windows
 
-1. Instala **Node.js**, versión LTS (gratis), desde https://nodejs.org
-2. Descarga este proyecto (en GitHub: **Code → Download ZIP**) y extráelo en una carpeta fija, por ejemplo `Documentos\Finanzas`.
-3. Haz doble clic en **Iniciar.bat**. Si Windows pregunta por el acceso a la red, permite solo **redes privadas**.
-4. Se abre `http://localhost:8420`. Escribe tu nombre y crea tu contraseña.
-5. Para tener un icono propio: en Chrome o Edge, menú **⋮ → Instalar aplicación**.
+1. Guarda **Finanzas.exe** en una carpeta fija, por ejemplo `Documentos\Finanzas`. No hay que instalar nada más (Windows 10 u 11 de 64 bits).
+2. Ábrelo con doble clic. Como no tiene una firma comercial, Windows puede mostrar «Windows protegió su PC»: elige **Más información → Ejecutar de todas formas**, solo si el archivo es el que construiste o recibiste directamente.
+3. Si Windows pregunta por el acceso a la red, permite solo **redes privadas**. Hace falta para el celular.
+4. Se abre la aplicación en su propia ventana. Escribe tu nombre y crea tu contraseña.
 
-Deja abierta la ventana negra mientras uses la aplicación.
+Deja abierta la ventana negra mientras uses la aplicación, también desde el celular.
+
+**Sin el ejecutable:** instala Node.js LTS (https://nodejs.org), descarga el proyecto y abre `Iniciar.bat`.
 
 ## Aplicación para Android (8 o posterior)
 
@@ -36,13 +37,16 @@ La conexión dentro del Wi-Fi no va cifrada (`http`): úsala solo en tu red de c
 
 ## Tus datos
 
-Todo está en `datos/finanzas.db`. Se guarda una copia diaria en `datos/respaldos` (las últimas 30).
+Todo está en `finanzas.db`, dentro de la carpeta que la ventana negra muestra como **Tus datos**, con una copia diaria en `respaldos` (las últimas 30):
 
-**Restaurar una copia:** cierra la aplicación; mueve `finanzas.db`, y también `finanzas.db-wal` y `finanzas.db-shm` si existen, a otra carpeta; copia el respaldo dentro de `datos` y nómbralo `finanzas.db`.
+- **Finanzas.exe** usa la carpeta `datos` que tenga a su lado, si ya contiene información. Si no, `%LOCALAPPDATA%\FinanzasFamiliares\datos`.
+- **Iniciar.bat** usa la carpeta `datos` del proyecto. Para pasar al ejecutable sin perder nada, cierra la aplicación y pon `Finanzas.exe` en esa misma carpeta del proyecto, junto a `datos`.
 
-**Actualizar la aplicación:** reemplaza los archivos del programa y conserva la carpeta `datos`.
+**Restaurar una copia:** cierra la aplicación; mueve `finanzas.db`, y también `finanzas.db-wal` y `finanzas.db-shm` si existen, a otra carpeta; copia el respaldo en su lugar y nómbralo `finanzas.db`.
 
-**Contraseña olvidada:** en la carpeta del proyecto ejecuta `npm run restablecer-clave`.
+**Actualizar la aplicación:** ciérrala y reemplaza `Finanzas.exe` (o los archivos del proyecto). Conserva la carpeta de datos.
+
+**Contraseña olvidada:** cierra la aplicación, abre el símbolo del sistema en la carpeta y ejecuta `Finanzas.exe --restablecer-clave` (o `npm run restablecer-clave` en el proyecto).
 
 ## Para desarrollar
 
@@ -53,3 +57,4 @@ Sin dependencias; requiere Node 22.13 o posterior. `npm start` la inicia y `npm 
 - `server/consultas.js`: saldos, reportes y catálogos.
 - `server/app.js`: acceso y rutas. `public/`: interfaz.
 - `android/`: aplicación para Android. Con el SDK de Android y Gradle: `cd android && gradle testReleaseUnitTest lintRelease assembleRelease`; copia después `app/build/outputs/apk/release/app-release.apk` a `public/finanzas.apk`.
+- `windows/`: construye el ejecutable. Con Node 24 y el `node.exe` de Windows de esa misma versión: `cd windows && npm install && node construir.js ruta/al/node.exe`. Queda en `windows/dist/`.

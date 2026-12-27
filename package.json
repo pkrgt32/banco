@@ -8,6 +8,6 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "restablecer-clave": "node --disable-warning=ExperimentalWarning server/restablecer.js"
+    "restablecer-clave": "node --disable-warning=ExperimentalWarning server/index.js --restablecer-clave"
   }
 }

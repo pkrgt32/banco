@@ -1,0 +1,7 @@
+{
+  "name": "finanzas-exe",
+  "private": true,
+  "type": "module",
+  "scripts": { "construir": "node construir.js" },
+  "devDependencies": { "esbuild": "0.28.2", "resedit": "3.1.1" }
+}

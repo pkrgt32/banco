@@ -7,10 +7,9 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import { crearLibro, ErrorUsuario, texto } from './libro.js';
 import { crearConsultas } from './consultas.js';
 import { respaldar } from './respaldo.js';
+import { leerPublico } from './archivos.js';
 
-const PUBLICO = path.join(import.meta.dirname, '..', 'public');
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.apk': 'application/vnd.android.package-archive', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
-const ARCHIVOS = new Set(fs.readdirSync(PUBLICO));
 const DURACION = 30 * 24 * 3600 * 1000;
 const huella = (t) => createHash('sha256').update(t).digest('hex');
 
@@ -88,7 +87,7 @@ export function crearServidor(db, { carpetaDatos }) {
     const filtros = Object.fromEntries(url.searchParams);
     if (req.method === 'GET') {
       switch (url.pathname.slice(4)) {
-        case '/datos': return json(res, { ...q.datos(), direcciones: direcciones(req) });
+        case '/datos': return json(res, { ...q.datos(), direcciones: direcciones(req), carpeta: carpetaDatos });
         case '/movimientos': return json(res, q.movimientos(filtros));
         case '/reporte': return json(res, q.reporte(filtros));
         case '/movimientos.csv': return descarga(res, 'movimientos.csv', 'text/csv; charset=utf-8', q.csv(filtros));
@@ -118,9 +117,10 @@ export function crearServidor(db, { carpetaDatos }) {
       const url = new URL(req.url, 'http://interno');
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       const archivo = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      if (req.method !== 'GET' || !ARCHIVOS.has(archivo)) { res.writeHead(404); return res.end('No encontrado'); }
+      const contenido = req.method === 'GET' ? leerPublico(archivo) : null;
+      if (!contenido) { res.writeHead(404); return res.end('No encontrado'); }
       res.writeHead(200, { 'Content-Type': TIPOS[path.extname(archivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      res.end(fs.readFileSync(path.join(PUBLICO, archivo)));
+      res.end(contenido);
     } catch (e) {
       if (res.headersSent) return res.destroy();
       if (e instanceof ErrorUsuario) return json(res, { error: e.message, codigo: e.codigo }, e.estado);

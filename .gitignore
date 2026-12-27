@@ -6,3 +6,5 @@ datos/
 android/.gradle/
 android/**/build/
 android/local.properties
+windows/build/
+windows/dist/
