@@ -109,7 +109,7 @@ export function crearServidor(db, { carpetaDatos }) {
     throw new ErrorUsuario('No encontrado.', 'ruta', 404);
   }
 
-  return http.createServer(async (req, res) => {
+  const servidor = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -128,4 +128,6 @@ export function crearServidor(db, { carpetaDatos }) {
       json(res, { error: 'Ocurrió un error inesperado. No se guardó nada.', codigo: 'interno' }, 500);
     }
   });
+  servidor.acreditarRendimientos = libro.acreditarRendimientos;
+  return servidor;
 }

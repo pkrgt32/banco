@@ -1,6 +1,6 @@
 // Lecturas y catálogos. Todos los saldos se calculan desde el libro; ninguno se guarda por separado.
-import { DUENOS } from './db.js';
-import { ErrorUsuario, TIPOS_DINERO, MEDIOS, fechaValida, monto, texto } from './libro.js';
+import { DUENOS, transaccion } from './db.js';
+import { ErrorUsuario, TIPOS_DINERO, MEDIOS, fechaValida, hoy, monto, texto } from './libro.js';
 
 const falla = (m) => { throw new ErrorUsuario(m); };
 const esDueno = (x) => DUENOS.includes(x);
@@ -82,13 +82,26 @@ export function crearConsultas(db, libro) {
     return r;
   }
 
+  const tasaActual = (cid) => uno('SELECT tasa_anual,tope FROM tasas WHERE cuenta_id=? ORDER BY desde DESC LIMIT 1', cid);
+
+  function conRendimiento(c) {
+    const t = tasaActual(c.id);
+    if (!t) return c;
+    return {
+      ...c, tasa_anual: t.tasa_anual, tope: t.tope,
+      por_acreditar: libro.rendimientoPendiente(c.id, hoy()),
+      rendimiento_diario: Math.round((Math.min(c.saldo, t.tope ?? Infinity) * t.tasa_anual) / 36500),
+      rendimiento_total: porTipo('cuenta_id', c, [c.tipo], ['rendimiento']),
+    };
+  }
+
   function datos() {
     const cuentas = todos('SELECT c.*, COALESCE((SELECT SUM(monto) FROM lineas l WHERE l.cuenta_id=c.id),0) saldo FROM cuentas c ORDER BY c.id');
     const obls = obligaciones();
     const creds = creditos(obls);
     return {
       config: config(), medios: MEDIOS,
-      cuentas: cuentas.filter((c) => TIPOS_DINERO.includes(c.tipo) || c.tipo === 'categoria'),
+      cuentas: cuentas.filter((c) => TIPOS_DINERO.includes(c.tipo) || c.tipo === 'categoria').map(conRendimiento),
       contactos: todos('SELECT * FROM contactos ORDER BY archivado,nombre COLLATE NOCASE'),
       obligaciones: obls, creditos: creds, resumen: resumen(cuentas, obls, creds),
       pendientes: todos("SELECT * FROM pendientes WHERE estado='pendiente' ORDER BY id DESC").map((p) => ({ ...p, op: JSON.parse(p.op) })),
@@ -158,18 +171,29 @@ export function crearConsultas(db, libro) {
     if (x.archivado && obligaciones().some((o) => o.saldo > 0 && [o.acreedor, o.deudor].includes(`c${x.id}`))) falla('Tiene un préstamo o deuda vigente; no se puede archivar.');
     db.prepare('UPDATE contactos SET nombre=?,parentesco=?,telefono=?,notas=?,archivado=? WHERE id=?').run(...v, x.archivado ? 1 : 0, x.id);
   }
-  function guardarCuenta(x) {
+  function guardarTasa(cid, tipo, x) {
+    if (x.tasa_anual === undefined) return;
+    if (!['banco', 'ahorro'].includes(tipo)) falla('Solo las cuentas de banco y de ahorro generan rendimiento.');
+    if (typeof x.tasa_anual !== 'number' || !(x.tasa_anual >= 0 && x.tasa_anual <= 100)) falla('El rendimiento anual debe estar entre 0 y 100 %.');
+    const tope = monto(x.tope ?? 0, 'el saldo máximo', true) || null;
+    const t = tasaActual(cid);
+    if (t ? t.tasa_anual === x.tasa_anual && t.tope === tope : !x.tasa_anual) return;
+    db.prepare('INSERT INTO tasas VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET tasa_anual=excluded.tasa_anual,tope=excluded.tope').run(cid, hoy(), x.tasa_anual, tope);
+  }
+  const guardarCuenta = (x) => transaccion(db, () => {
     const nombre = texto(x.nombre, 'el nombre', { max: 60, obligatorio: true });
     if (!x.id) {
       if (!esDueno(x.dueno)) falla('Elige el propietario.');
       const clase = { efectivo: 'activo', banco: 'activo', ahorro: 'activo', ingreso: 'ingreso', gasto: 'gasto' }[x.tipo] ?? falla('Elige el tipo.');
-      return db.prepare('INSERT INTO cuentas (dueno,clase,tipo,nombre) VALUES (?,?,?,?)').run(x.dueno, clase, clase === 'activo' ? x.tipo : 'categoria', nombre);
+      const cid = Number(db.prepare('INSERT INTO cuentas (dueno,clase,tipo,nombre) VALUES (?,?,?,?)').run(x.dueno, clase, clase === 'activo' ? x.tipo : 'categoria', nombre).lastInsertRowid);
+      return guardarTasa(cid, x.tipo, x);
     }
     const c = existe('cuentas', x.id);
     if (c.sistema) falla('Esta cuenta la usa el programa y no se puede cambiar.');
     if (x.archivada && c.clase === 'activo' && libro.saldoCuenta(c.id) !== 0) falla('Primero deja la cuenta en cero para archivarla.');
     db.prepare('UPDATE cuentas SET nombre=?,archivada=? WHERE id=?').run(nombre, x.archivada ? 1 : 0, c.id);
-  }
+    guardarTasa(c.id, c.tipo, x);
+  });
   function guardarCredito(x) {
     const nombre = texto(x.nombre, 'el nombre', { max: 60, obligatorio: true }), banco = texto(x.banco, 'el banco', { max: 60 });
     const limite = monto(x.limite, 'el límite'), compartida = x.compartida ? 1 : 0;

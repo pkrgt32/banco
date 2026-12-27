@@ -59,6 +59,12 @@ CREATE INDEX IF NOT EXISTS i_lineas_cuenta ON lineas(cuenta_id);
 CREATE INDEX IF NOT EXISTS i_lineas_obligacion ON lineas(obligacion_id);
 CREATE INDEX IF NOT EXISTS i_lineas_uso ON lineas(uso_id);
 
+-- Tasa de rendimiento de una cuenta. Cada cambio agrega una fila, así lo ya generado conserva su tasa.
+CREATE TABLE IF NOT EXISTS tasas (
+  cuenta_id INTEGER NOT NULL REFERENCES cuentas(id), desde TEXT NOT NULL,
+  tasa_anual REAL NOT NULL, tope INTEGER,   -- tope: saldo máximo que genera rendimiento (NULL = sin límite)
+  PRIMARY KEY (cuenta_id, desde));
+
 CREATE TABLE IF NOT EXISTS pendientes (
   id INTEGER PRIMARY KEY, op TEXT NOT NULL, creado TEXT NOT NULL,
   estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','autorizado','rechazado')),
@@ -111,6 +117,8 @@ export function abrir(ruta) {
     cfg.run('nombre_mama', 'Mamá');
     cfg.run('moneda', 'MXN');
   });
+  // Agregada en la versión 1.1: también para las bases que ya existían.
+  for (const d of DUENOS) db.prepare("INSERT OR IGNORE INTO cuentas (dueno,clase,tipo,nombre,sistema) VALUES (?,'ingreso','categoria','Rendimientos','ing_rendimiento')").run(d);
   return db;
 }
 

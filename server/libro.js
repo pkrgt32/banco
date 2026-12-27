@@ -41,6 +41,10 @@ export function fechaValida(v, nombre = 'la fecha') {
   return v;
 }
 
+const DIA = 86400_000;
+const masDias = (f, n) => new Date(Date.parse(f) + n * DIA).toISOString().slice(0, 10);
+const finDeMes = (f) => new Date(Date.UTC(Number(f.slice(0, 4)), Number(f.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
 export function crearLibro(db) {
   const uno = (sql, ...p) => db.prepare(sql).get(...p);
   const todos = (sql, ...p) => db.prepare(sql).all(...p);
@@ -135,6 +139,42 @@ export function crearLibro(db) {
     return [...lineasObl(o, 'interes', -1, interes), ...lineasObl(o, 'capital', -1, m - interes)];
   }
 
+  /**
+   * Rendimiento generado y todavía no acreditado: interés diario compuesto (tasa / 365) sobre el saldo al cierre de cada día.
+   * Un movimiento de rendimiento con fecha F cubre los días anteriores a F; por eso se cuenta desde el último hasta `hasta` - 1.
+   */
+  function rendimientoPendiente(cid, hasta) {
+    const tasas = todos('SELECT * FROM tasas WHERE cuenta_id=? ORDER BY desde', cid);
+    if (!tasas.length) return 0;
+    // Se cuentan también los revertidos: si alguien quitó un rendimiento, no debe volver a aparecer solo.
+    const ultimo = uno("SELECT MAX(a.fecha) f FROM asientos a JOIN lineas l ON l.asiento_id=a.id WHERE a.tipo='rendimiento' AND l.cuenta_id=?", cid).f;
+    let dia = ultimo && ultimo > tasas[0].desde ? ultimo : tasas[0].desde;
+    let saldo = uno('SELECT COALESCE(SUM(l.monto),0) s FROM lineas l JOIN asientos a ON a.id=l.asiento_id WHERE l.cuenta_id=? AND a.fecha<?', cid, dia).s;
+    const cambios = new Map(todos('SELECT a.fecha f, SUM(l.monto) s FROM lineas l JOIN asientos a ON a.id=l.asiento_id WHERE l.cuenta_id=? AND a.fecha>=? GROUP BY a.fecha', cid, dia).map((x) => [x.f, x.s]));
+    let generado = 0;
+    for (let i = 0; dia < hasta; dia = masDias(dia, 1)) {
+      while (i + 1 < tasas.length && tasas[i + 1].desde <= dia) i++;
+      saldo += cambios.get(dia) ?? 0;
+      const base = Math.min(Math.max(0, saldo + generado), tasas[i].tope ?? Infinity);
+      generado += (base * tasas[i].tasa_anual) / 36500;
+    }
+    return Math.round(generado);
+  }
+
+  /** Acredita el rendimiento de cada mes terminado. Se puede llamar cuantas veces se quiera: no repite meses. */
+  function acreditarRendimientos(fechaHoy = hoy()) {
+    transaccion(db, () => {
+      for (const c of todos('SELECT DISTINCT c.id,c.nombre,c.dueno,(SELECT MIN(desde) FROM tasas WHERE cuenta_id=c.id) desde FROM cuentas c JOIN tasas t ON t.cuenta_id=c.id WHERE c.archivada=0')) {
+        for (let fin = finDeMes(c.desde); fin < fechaHoy; fin = finDeMes(masDias(fin, 1))) {
+          const m = rendimientoPendiente(c.id, fin);
+          if (!m) continue;
+          asentar({ tipo: 'rendimiento', fecha: fin, metodo: 'automatico', descripcion: `Rendimiento de ${c.nombre} (calculado)` },
+            { lineas: [{ cuenta: c.id, monto: m }, { cuenta: sis(c.dueno, 'ing_rendimiento'), monto: -m }] });
+        }
+      }
+    });
+  }
+
   const acciones = {
     deposito(op) {
       const c = cuentaDinero(op.cuenta_id);
@@ -151,6 +191,24 @@ export function crearLibro(db) {
     gasto(op) {
       const c = cuentaDinero(op.cuenta_id);
       return asentar(op, { lineas: [{ cuenta: c.id, monto: -op.monto }, { cuenta: categoria(op.categoria_id, c.dueno, 'gasto').id, monto: op.monto }] });
+    },
+    /** Iguala la cuenta con el saldo que muestra el banco; la diferencia es el rendimiento real. */
+    rendimiento(op) {
+      const c = cuentaDinero(op.cuenta_id);
+      if (!uno('SELECT 1 FROM tasas WHERE cuenta_id=?', c.id)) falla('Esta cuenta no tiene rendimiento configurado.');
+      // La diferencia se fija una sola vez: si queda pendiente de autorización, no debe cambiar con movimientos posteriores.
+      if (op.diferencia === undefined) {
+        const saldo = saldoCuenta(c.id);
+        op.diferencia = monto(op.saldo_real, 'el saldo', true) - saldo;
+        // Un depósito o retiro sin anotar no debe pasar por ganancia o pérdida.
+        if (Math.abs(op.diferencia) > saldo * 0.1 + 3 * rendimientoPendiente(c.id, op.fecha)) {
+          falla(`La diferencia (${dinero(op.diferencia)}) es demasiado grande para ser rendimiento. Registra primero el depósito, retiro o transferencia que falta.`);
+        }
+      }
+      if (!op.diferencia) falla('El saldo ya coincide con el del banco.');
+      op.monto = Math.abs(op.diferencia);
+      return asentar(op, { descripcion: op.descripcion || `Rendimiento de ${c.nombre} según el banco`,
+        lineas: [{ cuenta: c.id, monto: op.diferencia }, { cuenta: sis(c.dueno, 'ing_rendimiento'), monto: -op.diferencia }] });
     },
     transferencia(op) {
       const a = cuentaDinero(op.origen_id, null, 'la cuenta de origen');
@@ -291,7 +349,7 @@ export function crearLibro(db) {
     const n = { ...op };
     n.fecha = fechaValida(op.fecha);
     if (n.fecha > hoy()) falla('La fecha no puede ser futura.');
-    if (op.tipo !== 'reverso') monto(op.monto);
+    if (!['reverso', 'rendimiento'].includes(op.tipo)) monto(op.monto);
     n.descripcion = texto(op.descripcion, 'la descripción');
     n.metodo = op.metodo ?? 'manual';
     if (!['manual', 'simulador'].includes(n.metodo)) falla('Método de pago no reconocido.');
@@ -320,6 +378,7 @@ export function crearLibro(db) {
   /** Punto de entrada único: valida, asienta todo o nada y responde igual si la petición se repite. */
   function ejecutar(entrada) {
     const op = normalizar(entrada);
+    if (op.tipo === 'rendimiento') { delete op.diferencia; op.fecha = hoy(); } // siempre se compara con el saldo de hoy
     const clave = texto(entrada.clave, 'la clave de operación', { max: 80, obligatorio: true });
     const conClave = (fn) => transaccion(db, () => {
       const previa = uno('SELECT resultado FROM operaciones WHERE clave=?', clave);
@@ -348,5 +407,5 @@ export function crearLibro(db) {
     });
   }
 
-  return { ejecutar, resolverPendiente, saldoCuenta, saldoObligacion, saldoUso, saldoCredito };
+  return { ejecutar, resolverPendiente, saldoCuenta, saldoObligacion, saldoUso, saldoCredito, rendimientoPendiente, acreditarRendimientos };
 }

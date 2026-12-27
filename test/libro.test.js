@@ -191,3 +191,61 @@ test('reportes, filtros y CSV', () => {
   assert.equal(t.q.movimientos({ dueno: 'mama' }).length, 0);
   assert.match(t.q.csv({}), /"'=1\+1"/);
 });
+
+test('rendimiento: 13 % anual compuesto por día, acreditado por mes y sin repetirse', () => {
+  const t = nuevo();
+  t.q.guardarCuenta({ dueno: 'yo', tipo: 'ahorro', nombre: 'Cajita Nu', tasa_anual: 13 });
+  const c = t.cuenta('yo', 'Cajita Nu');
+  t.db.prepare("UPDATE tasas SET desde='2025-01-01'").run();
+  t.op('deposito', 1000000, { cuenta_id: c, fecha: '2025-01-01' });
+  // Referencia independiente: capital * (1 + tasa/365)^días. Un año nominal al 13 % rinde 13.88 %.
+  assert.equal(t.libro.rendimientoPendiente(c, '2026-01-01'), Math.round(1000000 * ((1 + 0.13 / 365) ** 365 - 1)));
+  assert.equal(t.libro.rendimientoPendiente(c, '2025-01-01'), 0);
+  t.libro.acreditarRendimientos('2025-03-01');
+  t.libro.acreditarRendimientos('2025-03-01');
+  const ms = t.q.movimientos({ tipo: 'rendimiento' });
+  assert.deepEqual(ms.map((m) => m.fecha), ['2025-02-28', '2025-01-31']);
+  assert.equal(ms[1].monto, Math.round(1000000 * ((1 + 0.13 / 365) ** 30 - 1)));
+  const total = 1000000 * ((1 + 0.13 / 365) ** 58 - 1);
+  assert.ok(Math.abs(t.libro.saldoCuenta(c) - 1000000 - total) <= 2);
+  assert.equal(t.q.reporte({ desde: '2025-01-01', hasta: '2025-02-28' }).yo.ingresos[0].nombre, 'Rendimientos');
+  t.op('reverso', undefined, { asiento_id: ms[0].id });
+  t.libro.acreditarRendimientos('2025-03-01');
+  assert.equal(t.q.movimientos({ tipo: 'rendimiento' }).length, 2, 'uno revertido no reaparece');
+  t.cuadra();
+});
+
+test('rendimiento: tope, cambio de tasa y movimientos intermedios', () => {
+  const t = nuevo();
+  t.q.guardarCuenta({ dueno: 'yo', tipo: 'banco', nombre: 'Nu', tasa_anual: 10, tope: 2500000 });
+  const c = t.cuenta('yo', 'Nu');
+  t.db.prepare("UPDATE tasas SET desde='2025-01-01'").run();
+  t.op('deposito', 3650000, { cuenta_id: c, fecha: '2025-01-01' });
+  assert.equal(t.libro.rendimientoPendiente(c, '2025-01-11'), Math.round((2500000 * 0.1 / 365) * 10));
+  t.db.prepare("INSERT INTO tasas VALUES (?,'2025-01-06',0,NULL)").run(c);
+  assert.equal(t.libro.rendimientoPendiente(c, '2025-01-11'), Math.round((2500000 * 0.1 / 365) * 5));
+  t.op('retiro', 3650000, { cuenta_id: c, fecha: '2025-01-03' });
+  assert.ok(Math.abs(t.libro.rendimientoPendiente(c, '2025-01-11') - (2500000 * 0.1 / 365) * 2) <= 2);
+  assert.throws(() => t.q.guardarCuenta({ dueno: 'yo', tipo: 'efectivo', nombre: 'X', tasa_anual: 5 }), /Solo las cuentas/);
+  assert.equal(t.q.datos().cuentas.some((x) => x.nombre === 'X'), false, 'no queda una cuenta a medias');
+  assert.throws(() => t.q.guardarCuenta({ dueno: 'yo', tipo: 'banco', nombre: 'Y', tasa_anual: 101 }));
+});
+
+test('rendimiento: igualar con el saldo del banco', () => {
+  const t = nuevo();
+  t.q.guardarCuenta({ dueno: 'mama', tipo: 'ahorro', nombre: 'Cajita', tasa_anual: 13 });
+  const c = t.cuenta('mama', 'Cajita');
+  assert.throws(() => t.op('rendimiento', undefined, { cuenta_id: c, saldo_real: 100000 }), /demasiado grande/, 'un depósito no es ganancia');
+  t.op('deposito', 100000, { cuenta_id: c });
+  t.op('rendimiento', undefined, { cuenta_id: c, saldo_real: 100350, diferencia: 99 });
+  assert.equal(t.libro.saldoCuenta(c), 100350);
+  assert.throws(() => t.op('rendimiento', undefined, { cuenta_id: c, saldo_real: 100350 }), /ya coincide/);
+  assert.throws(() => t.op('rendimiento', undefined, { cuenta_id: c, saldo_real: 100000 }), { codigo: 'autorizacion' });
+  const p = t.op('rendimiento', undefined, { cuenta_id: c, saldo_real: 100000, guardar_pendiente: true });
+  t.op('deposito', 5000, { cuenta_id: c });
+  t.libro.resolverPendiente(p.pendiente_id, { accion: 'autorizar', medio: 'Llamada' });
+  assert.equal(t.libro.saldoCuenta(c), 105000, 'conserva la diferencia original');
+  assert.equal(t.q.datos().cuentas.find((x) => x.id === c).rendimiento_total, 0);
+  assert.throws(() => t.op('rendimiento', undefined, { cuenta_id: t.cuenta('yo', 'Efectivo'), saldo_real: 5 }), /no tiene rendimiento/);
+  t.cuadra();
+});

@@ -33,6 +33,7 @@ La conexión dentro del Wi-Fi no va cifrada (`http`): úsala solo en tu red de c
 - Lo confirmado no se edita ni se borra. Se corrige con un movimiento inverso.
 - En los créditos, la deuda con el banco es solo del titular. Si debe reembolsar la otra persona, se crea además una deuda interna; en los totales de ambos no se suma, para no duplicarla.
 - Los intereses no se cargan solos: la aplicación sugiere la cantidad y tú la confirmas.
+- Las cuentas de banco y de ahorro pueden tener **rendimiento anual** (por ejemplo, una cajita al 13 %) y, si aplica, un saldo máximo que lo genera. Se calcula cada día (tasa / 365, compuesto) y se acredita solo al terminar el mes. Es una estimación: **Actualizar saldo** iguala la cuenta con lo que muestra el banco, que puede descontar impuestos.
 - Los pagos electrónicos son un **simulador**: cambian los saldos de la aplicación, pero no mueven dinero real.
 
 ## Tus datos

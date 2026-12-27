@@ -5,7 +5,7 @@ const DUENOS = ['yo', 'mama'];
 const TIPO_CUENTA = { caja: 'Caja central', efectivo: 'Efectivo', banco: 'Cuenta bancaria', ahorro: 'Ahorro' };
 const TIPO_MOV = {
   deposito: 'Depósito', retiro: 'Retiro', ingreso: 'Ingreso', gasto: 'Gasto', transferencia: 'Transferencia', prestamo: 'Préstamo o deuda', abono: 'Abono',
-  interes: 'Interés', uso_credito: 'Uso de crédito', cargo_credito: 'Cargo del banco', pago_credito: 'Pago de crédito', reverso: 'Corrección',
+  interes: 'Interés', uso_credito: 'Uso de crédito', cargo_credito: 'Cargo del banco', pago_credito: 'Pago de crédito', reverso: 'Corrección', rendimiento: 'Rendimiento',
 };
 let D; // datos actuales
 const EN_ANDROID = navigator.userAgent.includes('FinanzasAndroid');
@@ -91,6 +91,11 @@ const abrirOp = (tipo, t, campos, extra = {}, mas = {}) => formulario({ titulo: 
 const F = {
   deposito: (d, cid) => abrirOp('deposito', 'Depósito', [cDueno(d), cMonto(), { k: 'cuenta_id', label: '¿Dónde se guarda?', opciones: (v) => opCuentas(v.dueno), valor: cid }, cFecha(), cDesc(), ...cMetodo()], {},
     { intro: 'Para dinero que ya tenían y empieza a llevarse aquí. El sueldo y otras ganancias se registran como ingreso.' }),
+  rendimiento: (c) => formulario({
+    titulo: `Actualizar ${c.nombre}`, intro: 'Escribe el saldo que muestra hoy el banco. La diferencia se registra como rendimiento, así que primero anota aquí los depósitos y retiros que falten.',
+    campos: [cMonto('Saldo real en el banco', { k: 'saldo_real', ayuda: `En la aplicación: ${pesos(c.saldo)}. Rendimiento calculado sin acreditar: ${pesos(c.por_acreditar)}.`, valor: ((c.saldo + c.por_acreditar) / 100).toFixed(2) })],
+    enviar: (x, clave) => operar({ tipo: 'rendimiento', cuenta_id: c.id, fecha: isoLocal(), ...x }, clave),
+  }),
   retiro: (d, cid) => abrirOp('retiro', 'Retiro', [cDueno(d), cMonto(), { k: 'cuenta_id', label: '¿De dónde sale?', opciones: (v) => opCuentas(v.dueno), valor: cid }, cFecha(), cDesc(), ...cMetodo()], {},
     { intro: 'El dinero deja de controlarse en la aplicación. Si solo cambia de lugar usa Transferencia; si se gastó, Gasto.' }),
   ingreso: (d) => abrirOp('ingreso', 'Ingreso', [cDueno(d, '¿De quién es el ingreso?'), cMonto(), { k: 'categoria_id', label: 'Categoría', opciones: (v) => opCategorias(v.dueno, 'ingreso') }, { k: 'cuenta_id', label: '¿Dónde se recibe?', opciones: (v) => opCuentas(v.dueno) }, cFecha(), cDesc(), ...cMetodo()]),
@@ -158,9 +163,12 @@ const F = {
   }),
   cuenta: (c, d, categoria) => formulario({
     titulo: c ? 'Editar' : categoria ? 'Nueva categoría' : 'Nueva cuenta',
-    campos: [...(c ? [] : [cDueno(d, 'Propietario'), { k: 'tipo', label: 'Tipo', opciones: categoria ? [['gasto', 'Gasto'], ['ingreso', 'Ingreso']] : [['banco', 'Cuenta bancaria'], ['ahorro', 'Ahorro'], ['efectivo', 'Efectivo']] }]), { k: 'nombre', label: 'Nombre', valor: c?.nombre, max: 60 },
+    campos: [...(c ? [] : [cDueno(d, 'Propietario'), { k: 'tipo', label: 'Tipo', opciones: categoria ? [['gasto', 'Gasto'], ['ingreso', 'Ingreso']] : [['ahorro', 'Ahorro o cajita'], ['banco', 'Cuenta bancaria'], ['efectivo', 'Efectivo']] }]), { k: 'nombre', label: 'Nombre', valor: c?.nombre, max: 60, ayuda: categoria || c ? '' : 'Por ejemplo: Cajita Nu.' },
+      ...(categoria || c?.tipo === 'categoria' ? [] : [
+        { k: 'tasa_anual', label: 'Rendimiento anual (%)', tipo: 'decimal', opcional: true, valor: c?.tasa_anual ? String(c.tasa_anual) : '', si: (v) => (c?.tipo ?? v.tipo) !== 'efectivo', ayuda: 'Por ejemplo: 13. Cuenta desde hoy; déjalo vacío si no genera.' },
+        { k: 'tope', label: 'Saldo máximo que genera rendimiento', tipo: 'monto', opcional: true, valor: c?.tope ? (c.tope / 100).toFixed(2) : '', si: (v) => (c?.tipo ?? v.tipo) !== 'efectivo', ayuda: 'Algunos bancos solo pagan la tasa hasta cierta cantidad.' }]),
       ...(c ? [{ k: 'archivada', label: 'Archivar', tipo: 'casilla', valor: !!c.archivada }] : [])],
-    enviar: async (x) => { await api('/cuenta', { ...x, id: c?.id }); await actualizar(); },
+    enviar: async (x) => { await api('/cuenta', { ...x, ...('tasa_anual' in x ? { tasa_anual: porcentaje(x.tasa_anual, 'Rendimiento anual') } : {}), id: c?.id }); await actualizar(); },
   }),
   credito: (c) => formulario({
     titulo: c ? 'Editar crédito' : 'Nueva línea de crédito',
@@ -175,9 +183,12 @@ function cInteres() {
 }
 function prepararInteres(x) {
   if (!('tasa_mensual' in x)) return x;
-  const t = String(x.tasa_mensual).trim().replace('%', '');
-  if (t && !/^\d+(\.\d+)?$/.test(t)) throw new Error('Interés mensual: escribe un número como 5 o 2.5');
-  return { ...x, tasa_mensual: Number(t || 0), vence: x.vence || null };
+  return { ...x, tasa_mensual: porcentaje(x.tasa_mensual, 'Interés mensual'), vence: x.vence || null };
+}
+function porcentaje(v, campo) {
+  const t = String(v).trim().replace(/\s*%$/, '');
+  if (t && !/^\d+(\.\d+)?$/.test(t)) throw new Error(`${campo}: escribe un número como 5 o 2.5`);
+  return Number(t || 0);
 }
 
 function registrar() {
@@ -197,7 +208,7 @@ function listaMovimientos(ms, sin = 'Todavía no hay movimientos.') {
 }
 function detalle(m) {
   const d = dialogo(h('div', { class: 'cuerpo' }, h('h2', {}, `${TIPO_MOV[m.tipo]} · movimiento ${m.id}`), h('p', { class: 'medio num' }, pesos(m.monto)), m.descripcion ? h('p', {}, m.descripcion) : null,
-    h('dl', { class: 'datos' }, dato('Fecha', fecha(m.fecha)), dato('Registrado', new Date(m.creado).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })), dato('Forma', m.metodo === 'simulador' ? `Simulador ${m.folio}` : 'Manual'),
+    h('dl', { class: 'datos' }, dato('Fecha', fecha(m.fecha)), dato('Registrado', new Date(m.creado).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })), dato('Forma', m.metodo === 'simulador' ? `Simulador ${m.folio}` : m.metodo === 'automatico' ? 'Automático' : 'Manual'),
       m.autorizacion ? dato(`Autorización de ${nombre('mama')}`, `${m.autorizacion.medio}${m.autorizacion.nota ? `: ${m.autorizacion.nota}` : ''}`) : null),
     DUENOS.filter((x) => m.duenos.includes(x)).map((x) => h('div', {}, etiqueta(x), h('table', { class: 'tabla' },
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Cuenta'), h('th', { scope: 'col' }, 'Cargo'), h('th', { scope: 'col' }, 'Abono'))),
@@ -325,8 +336,11 @@ async function vistaDueno(d) {
   const cs = D.cuentas.filter((c) => c.dueno === d && c.tipo !== 'categoria');
   return [titulo(d === 'yo' ? 'Mi dinero' : `Dinero de ${nombre(d)}`, null, boton('Depósito', () => F.deposito(d), 'p'), boton('Retiro', () => F.retiro(d)), boton('Transferencia', () => F.transferencia(d)), boton('Ingreso', () => F.ingreso(d)), boton('Gasto', () => F.gasto(d))),
     h('section', { class: `hoja dueno ${d}` }, h('h2', {}, 'Dinero propio'), h('p', { class: 'grande num' }, pesos(r.dinero)),
-      h('dl', { class: 'datos' }, dato('Prestado', num(r.prestado)), dato('Intereses por cobrar', num(r.intereses_cobrar)), dato(`Le debe ${nombre(otro(d))}`, num(r.interno_cobrar)), dato('Deudas', num(r.deudas)), dato('Crédito utilizado', num(r.credito)), dato(`Debe a ${nombre(otro(d))}`, num(r.interno_pagar)), dato('Patrimonio neto', num(r.neto)))),
-    plana('Cuentas', h('ul', { class: 'lista' }, cs.map((c) => h('li', { class: 'fila' }, h('span', {}, c.nombre, h('small', {}, TIPO_CUENTA[c.tipo], c.archivada ? ' · Archivada' : '')), h('span', { class: 'acciones' }, num(c.saldo), boton('Historial', () => verHistorial(`cuenta=${c.id}`), 'mini'), c.sistema ? null : boton('Editar', () => F.cuenta(c), 'mini'))))), boton('Nueva cuenta', () => F.cuenta(null, d), 'mini')),
+      h('dl', { class: 'datos' }, dato('Prestado', num(r.prestado)), dato('Intereses por cobrar', num(r.intereses_cobrar)), dato(`Le debe ${nombre(otro(d))}`, num(r.interno_cobrar)), dato('Deudas', num(r.deudas)), dato('Crédito utilizado', num(r.credito)), dato(`Debe a ${nombre(otro(d))}`, num(r.interno_pagar)), dato('Patrimonio neto', num(r.neto)), cs.some((c) => c.tasa_anual) ? dato('Rendimiento por acreditar', num(cs.reduce((s, c) => s + (c.por_acreditar ?? 0), 0))) : null),
+      cs.some((c) => c.tasa_anual) ? h('p', { class: 'suave' }, 'El rendimiento por acreditar es un cálculo y todavía no está sumado al saldo. Se acredita solo al terminar cada mes, o cuando actualizas la cuenta con el saldo del banco.') : null),
+    plana('Cuentas', h('ul', { class: 'lista' }, cs.map((c) => h('li', { class: 'fila' }, h('span', {}, c.nombre, h('small', {}, TIPO_CUENTA[c.tipo], c.archivada ? ' · Archivada' : ''),
+      c.tasa_anual || c.por_acreditar ? h('small', {}, `${c.tasa_anual} % anual${c.tope ? ` hasta ${pesos(c.tope)}` : ''} · genera cerca de ${pesos(c.rendimiento_diario)} al día`) : null,
+      c.tasa_anual || c.por_acreditar ? h('small', {}, `Por acreditar: ${pesos(c.por_acreditar)} · Acreditado: ${pesos(c.rendimiento_total)}`) : null), h('span', { class: 'acciones' }, num(c.saldo), boton('Historial', () => verHistorial(`cuenta=${c.id}`), 'mini'), c.tasa_anual || c.por_acreditar ? boton('Actualizar saldo', () => F.rendimiento(c), 'mini') : null, c.sistema ? null : boton('Editar', () => F.cuenta(c), 'mini'))))), boton('Nueva cuenta', () => F.cuenta(null, d), 'mini')),
     plana('Historial', listaMovimientos(ms))];
 }
 function mesActual() { const h2 = isoLocal(); return { desde: `${h2.slice(0, 8)}01`, hasta: h2 }; }

@@ -54,8 +54,10 @@ function iniciar() {
   });
   servidor.listen(puerto, () => {
     const copiar = () => { try { respaldar(db, carpeta); } catch (e) { console.error('No se pudo crear el respaldo:', e.message); } };
+    const acreditar = () => { try { servidor.acreditarRendimientos(); } catch (e) { console.error('No se pudieron acreditar los rendimientos:', e.message); } };
     copiar();
-    setInterval(copiar, 3600_000).unref();
+    acreditar();
+    setInterval(() => { copiar(); acreditar(); }, 3600_000).unref();
     console.log(`\n  FINANZAS FAMILIARES\n\n  En esta PC:    ${local}`);
     for (const i of Object.values(os.networkInterfaces()).flat()) if (i.family === 'IPv4' && !i.internal) console.log(`  En el celular: http://${i.address}:${puerto}`);
     console.log(`  Tus datos:     ${carpeta}\n\n  Deja esta ventana abierta mientras uses la aplicación.\n`);
